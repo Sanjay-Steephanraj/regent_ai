@@ -1,0 +1,66 @@
+# Regent AI — Access Control Matrix (role -> document access).
+# Source of truth for which roles may retrieve which document.
+# Managed via the upload page; edit by hand with care.
+
+documents:
+- doc_id: family-handbook-2026
+  title: Family Handbook
+  version: '2026'
+  file: family-handbook-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - parent
+- doc_id: faculty-handbook-2026
+  title: Faculty Handbook
+  version: '2026'
+  file: faculty-handbook-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - faculty
+- doc_id: athletic-manual-2026
+  title: Athletic Manual
+  version: '2026'
+  file: athletic-manual-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - coach
+  - parent
+- doc_id: coaching-guidelines-2026
+  title: Coaching Guidelines
+  version: '2026'
+  file: coaching-guidelines-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - coach
+- doc_id: staff-manual-2026
+  title: Staff Manual
+  version: '2026'
+  file: staff-manual-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - faculty
+  - admin
+- doc_id: admin-hr-policies-2026
+  title: Administrative & HR Policies
+  version: '2026'
+  file: admin-hr-policies-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - admin
+- doc_id: school-directory-2026
+  title: School Directory
+  version: '2026'
+  file: school-directory-2026.md
+  effective_date: '2026-01-01'
+  allowed_roles:
+  - parent
+  - faculty
+  - coach
+  - admin
+- doc_id: School Annual Day Faculty Roles & R
+  title: Faculty and Coach guide for Annual Day
+  version: '2021'
+  file: School Annual Day Faculty Roles & R.txt
+  allowed_roles:
+  - coach
+  - faculty

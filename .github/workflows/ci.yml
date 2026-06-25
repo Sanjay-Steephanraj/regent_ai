@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check src tests
+
+      - name: Type check (mypy)
+        run: mypy
+
+      # The suite is hermetic: REGENT_EMBEDDING_PROVIDER=fake, in-memory metadata,
+      # FAISS in a temp dir — no Postgres or API keys needed. Includes the
+      # access-control red-team regression (plan §10).
+      - name: Tests
+        env:
+          REGENT_EMBEDDING_PROVIDER: fake
+        run: pytest -q

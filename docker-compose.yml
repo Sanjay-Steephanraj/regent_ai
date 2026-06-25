@@ -1,0 +1,24 @@
+# Local Postgres for the metadata store (chunk -> doc/section/allowed_roles map).
+# In production this is Azure Database for PostgreSQL; the app talks to it via
+# REGENT_DATABASE_URL, so only the connection string changes.
+services:
+  postgres:
+    image: postgres:16
+    container_name: regent-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: regent
+      POSTGRES_PASSWORD: regent
+      POSTGRES_DB: regent
+    ports:
+      - "5432:5432"
+    volumes:
+      - regent_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U regent -d regent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  regent_pgdata:
