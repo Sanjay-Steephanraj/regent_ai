@@ -11,13 +11,13 @@ from regent.domain.roles import Role
 from regent.identity.base import AuthError, IdentityProvider
 
 _DEV_USERS: dict[str, User] = {
-    "parent": User(user_id="u-parent", display_name="Pat Parent", roles=[Role.PARENT]),
-    "faculty": User(user_id="u-faculty", display_name="Dr. Faye Faculty", roles=[Role.FACULTY]),
-    "coach": User(user_id="u-coach", display_name="Coach Casey", roles=[Role.COACH]),
-    "admin": User(user_id="u-admin", display_name="Alex Admin", roles=[Role.ADMIN]),
+    "parent": User(user_id="u-parent", display_name="Parent User", roles=[Role.PARENT]),
+    "faculty": User(user_id="u-faculty", display_name="Faculty User", roles=[Role.FACULTY]),
+    "coach": User(user_id="u-coach", display_name="Coach User", roles=[Role.COACH]),
+    "admin": User(user_id="u-admin", display_name="Admin User", roles=[Role.ADMIN]),
     # A multi-role user: parent who is also faculty (plan §3 union-of-docs case).
     "parent_faculty": User(
-        user_id="u-pf", display_name="Jordan Dual", roles=[Role.PARENT, Role.FACULTY]
+        user_id="u-pf", display_name="Parent & Faculty User", roles=[Role.PARENT, Role.FACULTY]
     ),
 }
 

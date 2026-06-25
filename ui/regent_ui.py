@@ -118,10 +118,15 @@ def ask_view(components) -> None:  # type: ignore[no-untyped-def]
 def upload_view(components) -> None:  # type: ignore[no-untyped-def]
     s = components.settings
     st.title("Upload a document")
-    st.caption(
-        "Add a document and choose which roles may retrieve it. In production this page "
-        "is restricted to school admins; it's open here for the demo."
-    )
+
+    # Knowledge-base management is admin-only (plan §4.2). Defense-in-depth: even if
+    # the nav is bypassed, a non-admin cannot reach the upload action.
+    user = st.session_state["user"]
+    if Role.ADMIN not in user.roles:
+        st.error("Uploading documents is restricted to administrators.")
+        return
+
+    st.caption("Add a document and choose which roles may retrieve it.")
 
     uploaded = st.file_uploader("Document", type=["md", "txt", "pdf", "docx"])
     col1, col2 = st.columns(2)
@@ -184,11 +189,14 @@ def main() -> None:
         login_view()
         return
 
-    page = st.sidebar.radio("Page", ["Ask", "Upload"])
-    if page == "Ask":
-        ask_view(components)
-    else:
+    # Only admins see the Upload page; everyone else gets Ask only.
+    user = st.session_state["user"]
+    pages = ["Ask"] + (["Upload"] if Role.ADMIN in user.roles else [])
+    page = st.sidebar.radio("Page", pages)
+    if page == "Upload":
         upload_view(components)
+    else:
+        ask_view(components)
 
 
 if __name__ == "__main__":

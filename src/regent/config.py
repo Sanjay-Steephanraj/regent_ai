@@ -53,7 +53,8 @@ class Settings(BaseSettings):
     )
 
     # ── Generation tuning ────────────────────────────────────────────────────
-    gen_temperature: float = Field(default=0.2, alias="REGENT_GEN_TEMPERATURE")
+    # 0.0 = most deterministic / least "creative" — right for grounded factual answers.
+    gen_temperature: float = Field(default=0.0, alias="REGENT_GEN_TEMPERATURE")
     gen_max_tokens: int = Field(default=800, alias="REGENT_GEN_MAX_TOKENS")
 
     # ── Metadata store ───────────────────────────────────────────────────────
