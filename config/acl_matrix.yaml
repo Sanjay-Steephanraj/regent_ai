@@ -64,3 +64,9 @@ documents:
   allowed_roles:
   - coach
   - faculty
+- doc_id: student-hygiene-health-amendment-2023
+  title: Student Health
+  version: '2024'
+  file: Student Health & Hygiene Guidelines.txt
+  allowed_roles:
+  - parent
