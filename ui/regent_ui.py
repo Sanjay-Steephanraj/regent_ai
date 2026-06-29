@@ -78,11 +78,7 @@ def login_view() -> None:
 
 def ask_view(components) -> None:  # type: ignore[no-untyped-def]
     user = st.session_state["user"]
-    st.title("Ask Regent")
-    st.caption(
-        "Answers come only from documents your role can access, and every answer cites "
-        "its source. If nothing relevant is found, Regent declines rather than guessing."
-    )
+    st.title("Role Based RAG")
 
     query = st.text_input("Your question", placeholder="e.g. When is tuition due?")
     if not st.button("Ask", type="primary") or not query.strip():

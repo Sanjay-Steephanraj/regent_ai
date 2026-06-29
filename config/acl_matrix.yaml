@@ -70,3 +70,16 @@ documents:
   file: Student Health & Hygiene Guidelines.txt
   allowed_roles:
   - parent
+- doc_id: studentguide
+  title: Student Exam Guideline
+  version: '2026'
+  file: Students can be expelled if caught.txt
+  allowed_roles:
+  - parent
+  - faculty
+- doc_id: coach-guide-2026
+  title: Handbook for Coaches
+  version: '2026'
+  file: Coaches Guide.md
+  allowed_roles:
+  - coach
