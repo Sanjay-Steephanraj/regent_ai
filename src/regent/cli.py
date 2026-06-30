@@ -125,6 +125,18 @@ def ask(
 
 
 @app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Bind address."),
+    port: int = typer.Option(8000, help="Port."),
+    reload: bool = typer.Option(False, help="Auto-reload on code changes (dev)."),
+) -> None:
+    """Run the FastAPI backend (HTTP API) with uvicorn."""
+    import uvicorn
+
+    uvicorn.run("regent.api.main:app", host=host, port=port, reload=reload)
+
+
+@app.command()
 def roles() -> None:
     """List the dev users and their roles (mock identity provider)."""
     provider = MockIdentityProvider()

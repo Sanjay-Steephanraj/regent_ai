@@ -1,128 +1,130 @@
-"""Regent AI — Streamlit demo UI.
+"""Regent AI — Streamlit demo UI (HTTP client of the FastAPI service).
 
-Three pages wrapping the engine: Login (pick a role), Upload (add a document and
-assign roles), Ask (role-scoped grounded answer + cited sources).
+This screen holds NO engine logic. It is a thin client: every action is an HTTP
+call to the Regent FastAPI service (/ask, /admin/documents, /me, /status). The
+service is the single backend; this UI just renders what it returns.
 
-Run from the repo root:
-    streamlit run ui/regent_ui.py
-
-Works fully offline with REGENT_EMBEDDING_PROVIDER=fake: upload -> ingest -> ask
-returns real, role-correct cited sources. With Azure configured, the same Ask page
-also returns a GPT-4o-written answer — no other change needed.
+Run the backend first:   regent serve
+Then run this UI:         streamlit run ui/regent_ui.py
+Point at a different API: set REGENT_API_URL (default http://127.0.0.1:8000).
 """
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
+import os
 
+import httpx
 import streamlit as st
 
-# Make `src/` importable when launched via `streamlit run` (no editable install needed).
-_SRC = Path(__file__).resolve().parents[1] / "src"
-if str(_SRC) not in sys.path:
-    sys.path.insert(0, str(_SRC))
-
-from regent.app import build_components  # noqa: E402
-from regent.config import get_settings  # noqa: E402
-from regent.domain.roles import Role  # noqa: E402
-from regent.identity.base import AuthError  # noqa: E402
-from regent.identity.mock import MockIdentityProvider  # noqa: E402
-from regent.ingestion.acl import upsert_acl_document  # noqa: E402
-from regent.logging import configure_logging  # noqa: E402
-
+API_URL = os.environ.get("REGENT_API_URL", "http://127.0.0.1:8000").rstrip("/")
 DEV_USERS = ["parent", "faculty", "coach", "admin", "parent_faculty"]
+TIMEOUT = 60.0
 
 
-@st.cache_resource
-def get_components():  # type: ignore[no-untyped-def]
-    configure_logging(get_settings().log_level)
-    return build_components()
+def _headers() -> dict[str, str]:
+    # The signed-in dev user is sent as the auth header; the service resolves the role.
+    return {"X-Regent-User": st.session_state.get("user_key", "")}
 
 
-def sidebar(components) -> None:  # type: ignore[no-untyped-def]
-    s = components.settings
+def api_get(path: str) -> httpx.Response:
+    return httpx.get(f"{API_URL}{path}", headers=_headers(), timeout=TIMEOUT)
+
+
+def service_online() -> bool:
+    try:
+        return httpx.get(f"{API_URL}/health", timeout=5).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def sidebar() -> None:
     with st.sidebar:
         st.header("Regent AI")
-        user = st.session_state.get("user")
-        if user:
-            st.success(f"Signed in: {user.display_name}")
-            st.caption("Roles: " + ", ".join(r.value for r in user.roles))
+        st.caption(f"Service: `{API_URL}`")
+
+        if not service_online():
+            st.error("Backend not reachable. Start it with `regent serve`.")
+            return
+        st.caption("Backend: online")
+
+        me = st.session_state.get("me")
+        if me:
+            st.success(f"Signed in: {me['display_name']}")
+            st.caption("Roles: " + ", ".join(me["roles"]))
             if st.button("Log out"):
-                st.session_state.pop("user", None)
+                for k in ("user_key", "me"):
+                    st.session_state.pop(k, None)
                 st.rerun()
-        st.divider()
-        st.caption("**System status**")
-        st.caption(f"Embeddings: `{components.embedder.model_id}`")
-        if components.chat is not None:
-            st.caption(f"Answer generation: ON (`{components.chat.model_id}`)")
-        else:
-            st.caption("Answer generation: deferred — Azure chat not connected")
-        st.caption(f"Provider: `{s.embedding_provider}`")
+
+        try:
+            status = api_get("/status").json()
+            st.divider()
+            st.caption("**System status**")
+            st.caption(f"Embeddings: `{status['embedding_model']}`")
+            st.caption(
+                "Answer generation: ON"
+                if status["chat_enabled"]
+                else "Answer generation: deferred (chat not configured)"
+            )
+        except httpx.HTTPError:
+            pass
 
 
 def login_view() -> None:
     st.title("Sign in")
     st.caption(
-        "Demo login via the mock identity provider — real OIDC SSO plugs in here later. "
-        "Your role determines which documents you can retrieve."
+        "Demo login — the selected role is sent to the service, which enforces access. "
+        "Real OIDC SSO plugs in at the service later."
     )
     choice = st.selectbox("Sign in as", DEV_USERS, index=0)
     if st.button("Sign in", type="primary"):
-        try:
-            st.session_state["user"] = MockIdentityProvider().resolve(choice)
+        resp = httpx.get(f"{API_URL}/me", headers={"X-Regent-User": choice}, timeout=TIMEOUT)
+        if resp.status_code == 200:
+            st.session_state["user_key"] = choice
+            st.session_state["me"] = resp.json()
             st.rerun()
-        except AuthError as exc:
-            st.error(str(exc))
+        else:
+            st.error(f"Sign-in failed ({resp.status_code}): {resp.text}")
 
 
-def ask_view(components) -> None:  # type: ignore[no-untyped-def]
-    user = st.session_state["user"]
+def ask_view() -> None:
     st.title("Role Based RAG")
-
     query = st.text_input("Your question", placeholder="e.g. When is tuition due?")
     if not st.button("Ask", type="primary") or not query.strip():
         return
 
-    index = components.load_index()
-    if index.total() == 0:
-        st.warning("No documents indexed yet. Use the Upload page to add one.")
+    with st.spinner("Asking the service…"):
+        resp = httpx.post(
+            f"{API_URL}/ask", json={"question": query}, headers=_headers(), timeout=TIMEOUT
+        )
+    if resp.status_code != 200:
+        st.error(f"Request failed ({resp.status_code}): {resp.text}")
         return
 
-    with st.spinner("Searching your resources…"):
-        result = components.answerer(index).answer(user, query)
-
-    if result.generation_deferred:
+    body = resp.json()
+    if body["generation_deferred"]:
         st.info(
-            "Azure answer generation isn't connected yet, so here are the exact sources "
-            "retrieved for your role. The written answer will appear here once Azure is on."
+            "Answer generation isn't connected on the service yet — showing the sources "
+            "retrieved for your role."
         )
-    elif result.is_fallback:
-        st.warning(result.answer)
-    elif result.answer:
-        st.markdown(result.answer)
+    elif body["is_fallback"]:
+        st.warning(body["answer"])
+    elif body["answer"]:
+        st.markdown(body["answer"])
 
-    if result.sources:
+    sources = body.get("sources", [])
+    if sources:
         st.subheader("Sources")
-        for i, rc in enumerate(result.sources, start=1):
-            with st.expander(f"[{i}] {rc.chunk.citation()}  ·  similarity {rc.score:.3f}"):
-                st.write(rc.chunk.text)
-    elif result.is_fallback:
+        for i, s in enumerate(sources, start=1):
+            with st.expander(f"[{i}] {s['citation']}  ·  similarity {s['score']:.3f}"):
+                st.write(f"Document: `{s['doc_id']}`  |  Section: {s['section_path']}")
+    elif body["is_fallback"]:
         st.caption("No sufficiently relevant source was found in your resources.")
 
 
-def upload_view(components) -> None:  # type: ignore[no-untyped-def]
-    s = components.settings
+def upload_view() -> None:
     st.title("Upload a document")
-
-    # Knowledge-base management is admin-only (plan §4.2). Defense-in-depth: even if
-    # the nav is bypassed, a non-admin cannot reach the upload action.
-    user = st.session_state["user"]
-    if Role.ADMIN not in user.roles:
-        st.error("Uploading documents is restricted to administrators.")
-        return
-
-    st.caption("Add a document and choose which roles may retrieve it.")
+    st.caption("Add a document and choose which roles may retrieve it (admin only).")
 
     uploaded = st.file_uploader("Document", type=["md", "txt", "pdf", "docx"])
     col1, col2 = st.columns(2)
@@ -130,11 +132,9 @@ def upload_view(components) -> None:  # type: ignore[no-untyped-def]
         title = st.text_input("Title", placeholder="e.g. Family Handbook")
         version = st.text_input("Version", value="2026")
     with col2:
-        default_id = Path(uploaded.name).stem if uploaded else ""
+        default_id = os.path.splitext(uploaded.name)[0] if uploaded else ""
         doc_id = st.text_input("Document ID", value=default_id)
-    allowed = st.multiselect(
-        "Allowed roles", [r.value for r in Role], help="Only these roles can retrieve it."
-    )
+    allowed = st.multiselect("Allowed roles", ["parent", "faculty", "coach", "admin"])
 
     if not st.button("Add & ingest", type="primary"):
         return
@@ -142,57 +142,51 @@ def upload_view(components) -> None:  # type: ignore[no-untyped-def]
         st.error("Please provide a file, title, document ID, and at least one role.")
         return
 
-    docs_dir = Path(s.documents_dir)
-    docs_dir.mkdir(parents=True, exist_ok=True)
-    dest = docs_dir / uploaded.name
-    dest.write_bytes(uploaded.getbuffer())
-
-    upsert_acl_document(
-        s.acl_matrix_path,
-        doc_id=doc_id,
-        title=title,
-        version=version,
-        file=uploaded.name,
-        allowed_roles=[Role.from_str(r) for r in allowed],
-    )
-
-    try:
-        with st.spinner("Embedding and indexing all documents…"):
-            report = components.run_full_ingest()
-    except Exception as exc:  # most likely Azure embeddings not configured
-        st.error(
-            f"Saved the document and updated access rules, but indexing failed: "
-            f"{type(exc).__name__}: {exc}"
+    with st.spinner("Uploading to the service and indexing…"):
+        resp = httpx.post(
+            f"{API_URL}/admin/documents",
+            headers=_headers(),
+            data={"title": title, "doc_id": doc_id, "version": version, "allowed_roles": allowed},
+            files={"file": (uploaded.name, uploaded.getvalue())},
+            timeout=300.0,
         )
-        st.caption(
-            "If you're offline, set REGENT_EMBEDDING_PROVIDER=fake to index without Azure."
-        )
-        return
 
-    st.success(
-        f"Ingested {report.documents} documents → {report.chunks} passages "
-        f"({report.vectors_added} role-vectors). '{title}' is now retrievable by: "
-        + ", ".join(allowed)
-    )
+    if resp.status_code == 403:
+        st.error("Uploading is restricted to administrators.")
+    elif resp.status_code != 200:
+        st.error(f"Upload failed ({resp.status_code}): {resp.text}")
+    else:
+        body = resp.json()
+        st.success(
+            f"Ingested {body['documents']} documents → {body['chunks']} passages "
+            f"({body['vectors_added']} role-vectors). '{title}' is now retrievable by: "
+            + ", ".join(allowed)
+        )
 
 
 def main() -> None:
     st.set_page_config(page_title="Regent AI", page_icon="🎓", layout="centered")
-    components = get_components()
-    sidebar(components)
+    sidebar()
 
-    if "user" not in st.session_state:
+    if not service_online():
+        st.title("Regent AI")
+        st.error(
+            f"Can't reach the Regent service at {API_URL}. "
+            "Start the backend first with `regent serve`, then reload."
+        )
+        return
+
+    if "me" not in st.session_state:
         login_view()
         return
 
-    # Only admins see the Upload page; everyone else gets Ask only.
-    user = st.session_state["user"]
-    pages = ["Ask"] + (["Upload"] if Role.ADMIN in user.roles else [])
+    is_admin = "admin" in st.session_state["me"]["roles"]
+    pages = ["Ask"] + (["Upload"] if is_admin else [])
     page = st.sidebar.radio("Page", pages)
     if page == "Upload":
-        upload_view(components)
+        upload_view()
     else:
-        ask_view(components)
+        ask_view()
 
 
 if __name__ == "__main__":
