@@ -126,20 +126,3 @@ src/regent/
   cli.py                    `regent ingest|query|roles`
 tests/                      ACL red-team, chunker, retrieval
 ```
-
-## Implementation plan
-
-This build follows `Regent_AI_Technical_Implementation_Plan.docx` (v0.1). Key
-sections: §4 ingestion, §5/§5.1 RAG orchestration + role-ACL enforcement, §10
-evaluation, §13 assumptions register.
-
-### Roadmap (next milestones)
-
-- **M2 — RAG MVP:** streaming chat API (FastAPI), GPT-4o grounded generation,
-  citations, fallback behavior, confidence routing.
-- **M3 — Behavior & personalization:** clarifying questions, per-user memory,
-  tonality, role greetings.
-- **M4 — Auth:** live OIDC SSO behind the existing `IdentityProvider`.
-- **M5 — Logging & analytics:** structured per-turn events, feedback, dashboard.
-- **M6 — Hardening & launch:** eval harness in CI, security review, load test,
-  admin doc-management console.
