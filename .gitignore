@@ -13,6 +13,8 @@ venv/
 *.local
 .env.*
 !.env.example
+.htpasswd
+*.htpasswd
 
 # Data / artifacts (generated, not source)
 data/indexes/
