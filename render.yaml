@@ -1,0 +1,84 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Regent AI — Render Blueprint
+#
+# Defines ONE web service (Nginx + FastAPI + Streamlit in a single Docker
+# image) and ONE managed Postgres database. Apply it via the Render
+# dashboard:  New +  →  Blueprint  →  point at this repo.
+#
+# Secrets marked `sync: false` are NOT stored in this file — Render will
+# prompt you to enter them once in the dashboard, then keep them encrypted.
+# NEVER put real Azure keys, DB passwords, or Basic Auth passwords in this
+# YAML or in git history.
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  - type: web
+    name: regent-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free                       # free tier sleeps on idle; that's fine for a weekend test
+    region: oregon                   # change to a region close to you if you like
+    healthCheckPath: /health
+    autoDeploy: true
+
+    envVars:
+      # ── LLM / embedding configuration ────────────────────────────────────
+      # Switch REGENT_EMBEDDING_PROVIDER to "fake" in the dashboard to run
+      # with zero Azure spend (retrieval still works, answers are deferred).
+      - key: REGENT_EMBEDDING_PROVIDER
+        value: azure_openai
+
+      # Marked sync:false so secrets never live in this YAML / git history.
+      - key: AZURE_OPENAI_ENDPOINT
+        sync: false
+      - key: AZURE_OPENAI_API_KEY
+        sync: false
+      - key: AZURE_OPENAI_EMBEDDING_DEPLOYMENT
+        sync: false
+      - key: AZURE_OPENAI_CHAT_DEPLOYMENT
+        sync: false
+
+      - key: AZURE_OPENAI_API_VERSION
+        value: "2024-06-01"
+
+      # MUST match the embedding deployment's native dimension:
+      #   1536 for text-embedding-3-small
+      #   3072 for text-embedding-3-large
+      - key: REGENT_EMBEDDING_DIM
+        value: "1536"
+
+      - key: AZURE_OPENAI_CHAT_MINI_DEPLOYMENT
+        sync: false                   # optional; enter only if you use it
+
+      # ── Database: Render injects the connection string at deploy time. ───
+      # The container's entrypoint normalizes the scheme to
+      # postgresql+psycopg:// which is what SQLAlchemy needs.
+      - key: REGENT_DATABASE_URL
+        fromDatabase:
+          name: regent-db
+          property: connectionString
+
+      # ── HTTP Basic Auth wall in front of everything ──────────────────────
+      # The app's own "admin" role is passwordless, so this Nginx-level gate
+      # is the only thing keeping the public from acting as admin.
+      - key: BASIC_AUTH_USER
+        value: manager                 # change in the dashboard if you like
+
+      - key: BASIC_AUTH_PASSWORD
+        sync: false                    # MUST be entered in the dashboard
+
+      # ── Misc ─────────────────────────────────────────────────────────────
+      - key: REGENT_LOG_LEVEL
+        value: INFO
+      - key: PYTHONUNBUFFERED
+        value: "1"                     # see uvicorn/streamlit output live in logs
+
+databases:
+  # Free Postgres expires in ~30 days — fine for a weekend test, but rebuild
+  # before then if you want to keep your data. Upgrade to a paid plan for
+  # persistent storage.
+  - name: regent-db
+    plan: free
+    databaseName: regent
+    user: regent
+    region: oregon

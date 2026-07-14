@@ -83,3 +83,12 @@ documents:
   file: Coaches Guide.md
   allowed_roles:
   - coach
+- doc_id: steward MVP1
+  title: Steward
+  version: MVP1
+  file: Steward- MVP 1 Enhancements.docx
+  allowed_roles:
+  - parent
+  - coach
+  - faculty
+  - admin
