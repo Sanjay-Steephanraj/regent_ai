@@ -28,17 +28,16 @@
 
 worker_processes  1;
 pid               /run/nginx.pid;
-daemon            off;
 
-# Render captures container stdout/stderr; send nginx logs there too.
+# Render captures container stderr; send nginx error log there.
 error_log  /dev/stderr warn;
-access_log /dev/stdout;
 
 events {
     worker_connections  1024;
 }
 
 http {
+    access_log    /dev/stdout;
     include       /etc/nginx/mime.types;
     default_type  application/octet-stream;
     sendfile      on;
