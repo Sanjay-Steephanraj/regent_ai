@@ -26,6 +26,10 @@
 # exempted so Render's health-check probe can reach it without credentials.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Run workers as root so they can read /etc/nginx/.htpasswd (created by the
+# root entrypoint). Safe here: the container is the isolation boundary and
+# this is a single-tenant reverse proxy.
+user              root;
 worker_processes  1;
 pid               /run/nginx.pid;
 
