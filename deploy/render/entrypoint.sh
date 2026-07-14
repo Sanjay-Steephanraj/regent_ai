@@ -59,7 +59,9 @@ fi
 
 mkdir -p /etc/nginx
 htpasswd -bc /etc/nginx/.htpasswd "${BASIC_AUTH_USER}" "${BASIC_AUTH_PASSWORD}"
-chmod 640 /etc/nginx/.htpasswd
+# World-readable so nginx's unprivileged worker processes can read it.
+# (It contains only a bcrypt/APR1 hash inside the container, not the plaintext.)
+chmod 644 /etc/nginx/.htpasswd
 step "Basic Auth credentials written for user '${BASIC_AUTH_USER}'."
 
 # ── 3. Render the nginx config from the template ────────────────────────────
